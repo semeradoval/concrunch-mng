@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteEvent, getEventsAdmin } from '@/api/events';
 import { dayLabel } from '@/features/program/mapEvent';
 import { CancelEventDialog } from './events/CancelEventDialog';
+import { EventNoticeMessage } from './events/EventNoticeMessage';
+import type { EventNotice, EventNoticeState } from './events/eventNotice';
 import {
   createTag,
   deleteTag,
@@ -16,7 +18,6 @@ import {
   updateTag,
 } from '@/api/catalog';
 import { deleteNews, getNewsAdmin, withdrawNews } from '@/api/news';
-import { FormMessage } from '@/components/ui/FormField';
 import { TagChip } from '@/components/ui/TagChip';
 import { TagFilter } from '@/components/ui/TagFilter';
 import { filterByTags, tagsOf, uniqueTags } from '@/lib/tags';
@@ -61,8 +62,21 @@ export function AdminProgramPage() {
 
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [cancelling, setCancelling] = useState<{ id: string; title: string } | null>(null);
-  // Po zrušení nabídneme vytvoření aktuality (BUC US5, krok 10).
-  const [justCancelled, setJustCancelled] = useState<{ id: string; title: string } | null>(null);
+  // Potvrzení po uložení nebo zrušení akce, u zveřejněné i s nabídkou aktuality (BUC US4 a US5, krok 10).
+  // Z formuláře akce přijde ve stavu navigace.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const incomingNotice = (location.state as EventNoticeState | null)?.eventNotice ?? null;
+  const [notice, setNotice] = useState<EventNotice | null>(incomingNotice);
+  // Stav z historie smažeme, aby se potvrzení po obnovení stránky nebo návratu neukázalo znovu.
+  useEffect(() => {
+    if (incomingNotice) navigate(location.pathname, { replace: true, state: null });
+  }, [incomingNotice, location.pathname, navigate]);
+  // Uložení i zrušení se potvrzuje níž na stránce, hláška nahoře by jinak zůstala mimo obrazovku.
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ block: 'center' });
+  }, [notice]);
   const all = events.data ?? [];
   const rows = filterByTags(all, selectedTags).map((e) => ({
     id: e._id,
@@ -96,14 +110,9 @@ export function AdminProgramPage() {
 
   return (
     <>
-      {justCancelled && (
-        <div className="mb-4">
-          <FormMessage kind="success">
-            Akce „{justCancelled.title}“ byla zrušena.{' '}
-            <Link to={`/admin/novinky/novy?akce=${justCancelled.id}`} className="font-semibold underline">
-              Informovat návštěvníky aktualitou
-            </Link>
-          </FormMessage>
+      {notice && (
+        <div ref={noticeRef} className="mb-4">
+          <EventNoticeMessage notice={notice} />
         </div>
       )}
       <AdminListPage
@@ -123,7 +132,7 @@ export function AdminProgramPage() {
           eventId={cancelling.id}
           eventTitle={cancelling.title}
           onClose={() => setCancelling(null)}
-          onCancelled={() => setJustCancelled(cancelling)}
+          onCancelled={() => setNotice({ ...cancelling, kind: 'cancelled' })}
         />
       )}
     </>

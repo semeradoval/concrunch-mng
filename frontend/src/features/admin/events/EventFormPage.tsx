@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import { createEvent, getEventsAdmin, getFestivalConfig, updateEvent } from '@/api/events';
 import { getPerformersAdmin, getTags } from '@/api/catalog';
+import type { ApiEvent } from '@/types/api';
 import { Card } from '@/components/ui/Card';
 import { CheckboxGroup } from '@/components/ui/CheckboxGroup';
 import { TagPicker } from '@/components/ui/TagPicker';
@@ -13,6 +14,7 @@ import { formatFestivalDateRange } from '@/lib/festival';
 import { buttonClass, Field, FormMessage, inputClass, RequiredNote } from '@/components/ui/FormField';
 import { CancelEventDialog } from './CancelEventDialog';
 import { createEventSchema, type EventFormValues } from './eventSchema';
+import type { EventNotice, EventNoticeState } from './eventNotice';
 
 const defaultValues: EventFormValues = {
   title: '',
@@ -54,7 +56,7 @@ export function EventFormPage() {
     control,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<EventFormValues>({ resolver: zodResolver(validationSchema), defaultValues });
 
   useEffect(() => {
@@ -73,13 +75,24 @@ export function EventFormPage() {
     }
   }, [existing, reset]);
 
+  const goToProgram = (eventNotice?: EventNotice) =>
+    navigate('/admin/program', { state: eventNotice ? ({ eventNotice } satisfies EventNoticeState) : null });
+
+  const noticeKind = (savedStatus: ApiEvent['status']): EventNotice['kind'] | null => {
+    if (!isEdit) return savedStatus === 'published' ? 'created' : 'draft';
+    if (!isDirty) return null;
+    // Aktualitu nabídneme jen po změně akce, kterou návštěvníci v programu viděli a dál vidí.
+    return existing?.status === 'published' && savedStatus === 'published' ? 'updated' : 'saved';
+  };
+
   const mutation = useMutation({
     mutationFn: (payload: EventFormValues) =>
       id ? updateEvent(id, payload) : createEvent(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      const kind = noticeKind(saved.status);
       queryClient.invalidateQueries({ queryKey: ['events-admin'] });
       queryClient.invalidateQueries({ queryKey: ['events'] });
-      navigate('/admin/program');
+      goToProgram(kind ? { id: saved._id, title: saved.title, kind } : undefined);
     },
     onError: (error) => {
       // 409 = the event changed meanwhile (e.g. it was cancelled); reload it so the form locks itself.
@@ -248,6 +261,7 @@ export function EventFormPage() {
           eventId={existing._id}
           eventTitle={existing.title}
           onClose={() => setShowCancel(false)}
+          onCancelled={() => goToProgram({ id: existing._id, title: existing.title, kind: 'cancelled' })}
         />
       )}
     </>
