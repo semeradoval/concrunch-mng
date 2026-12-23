@@ -46,7 +46,7 @@ export function EventNoticeMessage({ notice }: { notice: EventNotice }) {
     <FormMessage kind="success">
       {kind === 'cancelled' ? `Akce „${title}“ byla zrušena.` : `Změny akce „${title}“ byly uloženy.`}{' '}
       <Link to={`/admin/novinky/novy?akce=${id}`} className={linkClass}>
-        Informovat návštěvníky aktualitou
+        Informovat návštěvníky novinkou
       </Link>
     </FormMessage>
   );

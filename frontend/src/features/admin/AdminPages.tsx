@@ -334,7 +334,7 @@ export function AdminNewsPage() {
           className="text-red-400 hover:underline disabled:opacity-50"
           disabled={withdraw.isPending}
           onClick={() => {
-            if (window.confirm(`Zrušit zveřejnění aktuality „${n.title}“? Návštěvníci ji přestanou vidět, v administraci zůstane.`)) {
+            if (window.confirm(`Zrušit zveřejnění novinky „${n.title}“? Návštěvníci ji přestanou vidět, v administraci zůstane.`)) {
               withdraw.mutate(n._id);
             }
           }}

@@ -130,7 +130,7 @@ export function NewsFormPage() {
           <RequiredNote />
           <Field
             label="Vygenerovat z akce"
-            hint="Nepovinné. Předvyplní nadpis a text podle akce a aktualita bude na akci odkazovat."
+            hint="Nepovinné. Předvyplní nadpis a text podle akce a novinka bude na akci odkazovat."
           >
             <select
               className={inputClass}
