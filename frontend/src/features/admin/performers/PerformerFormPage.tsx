@@ -56,6 +56,12 @@ export function PerformerFormPage() {
 
   const existingPerformer = performersQuery.data?.find((p) => p._id === id);
   const existingMerchant = merchantsQuery.data?.find((m) => m._id === id);
+  // Neplatné ID v adrese, nebo záznam, který mezitím někdo smazal.
+  const notFound =
+    isEdit &&
+    (isMerchantRoute
+      ? merchantsQuery.isSuccess && !existingMerchant
+      : performersQuery.isSuccess && !existingPerformer);
   const tags = useQuery({ queryKey: ['tags'], queryFn: getTags });
 
   const {
@@ -148,6 +154,24 @@ export function PerformerFormPage() {
     : isMerchantRoute
       ? 'Nové místo / vendor'
       : 'Nový účinkující';
+
+  if (notFound) {
+    return (
+      <>
+        <h1 className="mb-4 text-2xl font-bold">{heading}</h1>
+        <Card className="max-w-2xl">
+          <FormMessage kind="error">
+            {isMerchantRoute
+              ? 'Prodejce nebyl nalezen, možná už byl smazán.'
+              : 'Účinkující nebyl nalezen, možná už byl smazán.'}
+          </FormMessage>
+          <Link to={backLink} className="mt-4 inline-block text-sm text-accent underline">
+            Zpět na seznam
+          </Link>
+        </Card>
+      </>
+    );
+  }
 
   return (
     <>

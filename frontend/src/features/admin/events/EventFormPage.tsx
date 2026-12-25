@@ -46,6 +46,8 @@ export function EventFormPage() {
   );
 
   const existing = eventsQuery.data?.find((e) => e._id === id);
+  // Neplatné ID v adrese, nebo akce, kterou mezitím někdo smazal (i během jejího rušení).
+  const notFound = isEdit && eventsQuery.isSuccess && !existing;
   const [showCancel, setShowCancel] = useState(false);
 
   const performers = useQuery({ queryKey: ['performers-admin'], queryFn: getPerformersAdmin });
@@ -123,6 +125,20 @@ export function EventFormPage() {
     !festivalConfig.data ||
     (isEdit && eventsQuery.isLoading) ||
     isCancelled;
+
+  if (notFound) {
+    return (
+      <>
+        <h1 className="mb-4 text-2xl font-bold">Upravit akci</h1>
+        <Card className="max-w-2xl">
+          <FormMessage kind="error">Akce nebyla nalezena, možná už byla smazána.</FormMessage>
+          <Link to="/admin/program" className="mt-4 inline-block text-sm text-accent underline">
+            Zpět na program
+          </Link>
+        </Card>
+      </>
+    );
+  }
 
   return (
     <>
