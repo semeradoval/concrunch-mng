@@ -153,5 +153,7 @@ export interface AuditEntry {
 export interface AdminUser {
   _id: string;
   username: string;
+  name?: string;
+  email?: string;
   role: Role;
 }
