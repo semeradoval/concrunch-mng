@@ -4,14 +4,8 @@ import { decideOrganizerRequest, getOrganizerRequests, getUsers } from '@/api/us
 import { Avatar } from '@/components/ui/Avatar';
 import { Card } from '@/components/ui/Card';
 import { FormMessage } from '@/components/ui/FormField';
-import type { OrganizerDecision } from '@/types/api';
+import { RejectRequestDialog } from './RejectRequestDialog';
 import { RemoveOrganizerDialog } from './RemoveOrganizerDialog';
-
-interface Decision {
-  id: string;
-  decision: OrganizerDecision;
-  rejectionReason?: string;
-}
 
 export function OrganizerApprovalsPage() {
   const queryClient = useQueryClient();
@@ -22,20 +16,20 @@ export function OrganizerApprovalsPage() {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [removedName, setRemovedName] = useState('');
 
-  const decide = useMutation({
-    mutationFn: ({ id, decision, rejectionReason }: Decision) =>
-      decideOrganizerRequest(id, decision, rejectionReason),
-    onSuccess: () => {
+  const [rejecting, setRejecting] = useState<{ id: string; name: string } | null>(null);
+  const [decisionMessage, setDecisionMessage] = useState('');
+
+  const approve = useMutation({
+    mutationFn: ({ id }: { id: string; name: string }) => decideOrganizerRequest(id, 'approved'),
+    onMutate: () => setDecisionMessage(''),
+    onSuccess: (_, { name }) =>
+      setDecisionMessage(`Žádost uživatele „${name}“ byla schválena.`),
+    // I po chybě načteme aktuální stav, žádost mohl mezitím vyřídit jiný správce.
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['organizer-requests'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
   });
-
-  const reject = (id: string) => {
-    const reason = window.prompt('Důvod zamítnutí (nepovinné):');
-    if (reason === null) return; // uživatel akci zrušil
-    decide.mutate({ id, decision: 'rejected', rejectionReason: reason.trim() });
-  };
 
   return (
     <>
@@ -45,13 +39,14 @@ export function OrganizerApprovalsPage() {
 
       {requests.isLoading && <p className="text-muted">Načítání…</p>}
       {requests.error && <FormMessage kind="error">{requests.error.message}</FormMessage>}
-      {decide.error && <FormMessage kind="error">{decide.error.message}</FormMessage>}
+      {approve.error && <FormMessage kind="error">{approve.error.message}</FormMessage>}
+      {decisionMessage && <FormMessage kind="success">{decisionMessage}</FormMessage>}
 
       {requests.data?.length === 0 && <p className="text-muted">Žádné čekající žádosti.</p>}
 
       <ul className="mt-3 flex flex-col gap-3">
         {requests.data?.map((u) => {
-          const busy = decide.isPending && decide.variables?.id === u.id;
+          const busy = approve.isPending && approve.variables?.id === u.id;
           const { message, requestedAt } = u.organizerRequest;
           return (
             <li key={u.id}>
@@ -69,14 +64,18 @@ export function OrganizerApprovalsPage() {
                 <div className="flex gap-2">
                   <button
                     disabled={busy}
-                    onClick={() => decide.mutate({ id: u.id, decision: 'approved' })}
+                    onClick={() => approve.mutate({ id: u.id, name: u.username })}
                     className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-on-accent disabled:opacity-50"
                   >
                     Schválit
                   </button>
                   <button
                     disabled={busy}
-                    onClick={() => reject(u.id)}
+                    onClick={() => {
+                      approve.reset();
+                      setDecisionMessage('');
+                      setRejecting({ id: u.id, name: u.username });
+                    }}
                     className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-muted hover:text-text disabled:opacity-50"
                   >
                     Zamítnout
@@ -126,6 +125,17 @@ export function OrganizerApprovalsPage() {
           );
         })}
       </ul>
+
+      {rejecting && (
+        <RejectRequestDialog
+          userId={rejecting.id}
+          userName={rejecting.name}
+          onClose={() => setRejecting(null)}
+          onRejected={() =>
+            setDecisionMessage(`Žádost uživatele „${rejecting.name}“ byla zamítnuta.`)
+          }
+        />
+      )}
 
       {removing && (
         <RemoveOrganizerDialog

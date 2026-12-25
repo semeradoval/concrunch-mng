@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { getOrganizerRequests } from '@/api/users';
 import { useAuth } from '@/features/auth/AuthContext';
 import { displayName } from '@/lib/user';
 
-const links = [
+const links: { to: string; label: string; count?: number }[] = [
   { to: '/admin/program', label: 'Program' },
   { to: '/admin/ucinkujici', label: 'Účinkující' },
   { to: '/admin/mista', label: 'Místa' },
@@ -15,10 +17,18 @@ export function AdminLayout() {
   const { user, logout, hasRole } = useAuth();
   const navigate = useNavigate();
 
-  const allLinks = hasRole('admin')
+  // Počet čekajících žádostí o roli organizátora vidí jen správce
+  const isAdmin = hasRole('admin');
+  const requests = useQuery({
+    queryKey: ['organizer-requests'],
+    queryFn: getOrganizerRequests,
+    enabled: isAdmin,
+  });
+
+  const allLinks = isAdmin
     ? [
         ...links,
-        { to: '/admin/organizatori', label: 'Organizátoři' },
+        { to: '/admin/organizatori', label: 'Organizátoři', count: requests.data?.length },
         { to: '/admin/audit-log', label: 'Audit log' },
       ]
     : links;
@@ -40,6 +50,14 @@ export function AdminLayout() {
                 }
               >
                 {l.label}
+                {!!l.count && (
+                  <span
+                    aria-label={`čekající žádosti: ${l.count}`}
+                    className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-xs font-bold text-on-accent"
+                  >
+                    {l.count}
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>
