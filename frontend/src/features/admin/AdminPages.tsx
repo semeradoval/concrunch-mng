@@ -305,6 +305,17 @@ export function AdminTagsPage() {
 export function AdminNewsPage() {
   const queryClient = useQueryClient();
   const news = useQuery({ queryKey: ['news-admin'], queryFn: getNewsAdmin });
+  // Z formuláře přijdou názvy starých novinek, u kterých se po zveřejnění nové nepodařilo zrušit zveřejnění.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const incomingFailed = (location.state as { withdrawFailed?: string[] } | null)?.withdrawFailed;
+  const [withdrawFailed] = useState(incomingFailed ?? []);
+  useEffect(() => {
+    if (incomingFailed) navigate(location.pathname, { replace: true, state: null });
+  }, [incomingFailed, location.pathname, navigate]);
+  const withdrawFailedMessage = withdrawFailed.length
+    ? `Nová novinka je zveřejněná, ale u staré se zveřejnění nepodařilo zrušit: ${withdrawFailed.map((x) => `„${x}“`).join(', ')}. Zrušte ho prosím v seznamu.`
+    : undefined;
   const remove = useMutation({
     mutationFn: deleteNews,
     onSuccess: () => {
@@ -360,7 +371,7 @@ export function AdminNewsPage() {
       columns={['Nadpis', 'Stav', 'Publikováno', 'Vytvořeno']}
       rows={rows}
       isLoading={news.isLoading}
-      error={news.error?.message || remove.error?.message || withdraw.error?.message}
+      error={news.error?.message || remove.error?.message || withdraw.error?.message || withdrawFailedMessage}
       onDelete={(id) => remove.mutate(id)}
       deletingId={remove.isPending ? (remove.variables ?? null) : null}
     />

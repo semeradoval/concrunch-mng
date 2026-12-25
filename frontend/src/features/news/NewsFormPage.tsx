@@ -3,12 +3,14 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createNews, getNewsAdmin, updateNews } from '@/api/news';
+import { ApiError } from '@/api/client';
+import { createNews, getNewsAdmin, updateNews, withdrawNews } from '@/api/news';
 import { getEventsAdmin } from '@/api/events';
 import { dayLabel } from '@/features/program/mapEvent';
 import { Card } from '@/components/ui/Card';
 import { buttonClass, Field, FormMessage, inputClass, RequiredNote } from '@/components/ui/FormField';
 import { newsDraftFromEvent } from './newsFromEvent';
+import { PublishedNewsNotice } from './PublishedNewsNotice';
 import { newsSchema, type NewsFormValues } from './newsSchema';
 
 // Výchozí stav je Publikováno (BUC US6, krok 4).
@@ -24,7 +26,8 @@ export function NewsFormPage() {
   const newsQuery = useQuery({
     queryKey: ['news-admin'],
     queryFn: getNewsAdmin,
-    enabled: isEdit,
+    // Nová novinka potřebuje čerstvý seznam, aby ukázala, co už je k akci zveřejněné.
+    refetchOnMount: isEdit ? true : 'always',
   });
   const eventsQuery = useQuery({ queryKey: ['events-admin'], queryFn: getEventsAdmin });
   // Vygenerovat jde z akce v programu (zveřejněné nebo zrušené), koncepty se nenabízejí.
@@ -57,12 +60,38 @@ export function NewsFormPage() {
     }
   }, [existing, reset]);
 
+  // Zveřejněné novinky ke stejné akci. U úpravy už zveřejněné novinky se nenabízejí, ta novou informaci nepřináší.
+  const selectedEventId = watch('eventId');
+  const isDraft = watch('status') !== 'published';
+  const publishedForEvent =
+    selectedEventId && existing?.status !== 'published' && !(isEdit && !existing)
+      ? (newsQuery.data ?? [])
+          .filter((n) => n.eventId === selectedEventId && n.status === 'published' && n._id !== id)
+          .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
+      : [];
+  const [toWithdraw, setToWithdraw] = useState<string[]>([]);
+
   const mutation = useMutation({
-    mutationFn: (data: NewsFormValues) => (id ? updateNews(id, data) : createNews(data)),
-    onSuccess: () => {
+    mutationFn: async (data: NewsFormValues) => {
+      await (id ? updateNews(id, data) : createNews(data));
+      // Staré novinky se stáhnou až po zveřejnění nové, aby návštěvníci nezůstali bez informace.
+      const old = data.status === 'published' ? publishedForEvent.filter((n) => toWithdraw.includes(n._id)) : [];
+      const results = await Promise.allSettled(old.map((n) => withdrawNews(n._id)));
+      // 404 a 409 znamenají, že novinka už zveřejněná není – to je výsledek, který organizátor chtěl.
+      return old
+        .filter((_, i) => {
+          const result = results[i];
+          return (
+            result.status === 'rejected' &&
+            !(result.reason instanceof ApiError && [404, 409].includes(result.reason.status))
+          );
+        })
+        .map((n) => n.title);
+    },
+    onSuccess: (withdrawFailed) => {
       queryClient.invalidateQueries({ queryKey: ['news-admin'] });
       queryClient.invalidateQueries({ queryKey: ['news'] });
-      navigate('/admin/novinky');
+      navigate('/admin/novinky', withdrawFailed.length ? { state: { withdrawFailed } } : undefined);
     },
   });
 
@@ -116,7 +145,7 @@ export function NewsFormPage() {
         </Link>
       </div>
       <Card className="max-w-2xl">
-        {newsQuery.error && (
+        {isEdit && newsQuery.error && (
           <div className="mb-4">
             <FormMessage kind="error">Novinku se nepodařilo načíst. {newsQuery.error.message}</FormMessage>
           </div>
@@ -151,6 +180,18 @@ export function NewsFormPage() {
           {generated && (
             <FormMessage kind="warning">Text byl vygenerován z akce – před zveřejněním ho zkontrolujte.</FormMessage>
           )}
+          {!isEdit && selectedEventId && newsQuery.error && (
+            <FormMessage kind="error">
+              Nepodařilo se ověřit, jestli k akci už je zveřejněná novinka. {newsQuery.error.message}
+            </FormMessage>
+          )}
+          <PublishedNewsNotice
+            items={publishedForEvent}
+            selected={toWithdraw}
+            onChange={setToWithdraw}
+            isDraft={isDraft}
+            disabled={busy}
+          />
           <Field label="Nadpis" required error={errors.title?.message}>
             <input className={inputClass} disabled={busy} aria-required="true" {...register('title')} />
           </Field>
