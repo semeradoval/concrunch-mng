@@ -13,6 +13,11 @@ const ACTION_LABELS: Record<string, string> = {
   'event.updated': 'Úprava akce',
   'event.cancelled': 'Zrušení akce',
   'event.deleted': 'Smazání akce',
+  // Backend u akcí posílá kódy v tomto tvaru, starší záznamy mají event.created apod.
+  'event.create': 'Vytvoření akce',
+  'event.update': 'Úprava akce',
+  'event.cancel': 'Zrušení akce',
+  'event.delete': 'Smazání akce',
   'performer.created': 'Vytvoření účinkujícího',
   'performer.updated': 'Úprava účinkujícího',
   'performer.deleted': 'Smazání účinkujícího',
@@ -34,6 +39,7 @@ const ACTION_LABELS: Record<string, string> = {
   'identity.user.updated': 'Úprava uživatele',
   'identity.user.role_changed': 'Změna role uživatele',
   'identity.user.status_changed': 'Změna stavu uživatele',
+  'auth.access.denied': 'Odepřený přístup',
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -43,6 +49,7 @@ const ENTITY_LABELS: Record<string, string> = {
   news: 'Novinka',
   tag: 'Tag',
   user: 'Uživatel',
+  request: 'Požadavek',
 };
 
 const ROLE_LABELS: Record<Role, string> = {
